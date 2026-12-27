@@ -1,6 +1,6 @@
 // Service worker: precache the whole app, then serve everything cache-first (works offline, zero network on reloads).
 // Bump automatically by `node stamp.js` (content hash) - never edit the VERSION line by hand.
-const VERSION='chess-0a8ff557c5';
+const VERSION='chess-0d99f42393';
 const CORE=['./','index.html','engine.js','app.js'];                 // install fails if any of these fail
 const MORE=['ai.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','icon-maskable.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>{
@@ -18,6 +18,9 @@ self.addEventListener('activate',e=>e.waitUntil(
 self.addEventListener('fetch',e=>{
   const r=e.request;
   if(r.method!=='GET'||new URL(r.url).origin!==location.origin)return;
-  e.respondWith(caches.match(r,{ignoreSearch:true}).then(h=>h||(r.mode==='navigate'?caches.match('index.html'):0)||
+  // Navigations fall back to the cached app shell (offline / unknown URL) - except kindle.html: it is not precached, and the
+  // shell's `?kindle` redirect snippet would send it straight back to kindle.html in an endless loop. It goes to the network
+  // (then the runtime cache below keeps it for offline use).
+  e.respondWith(caches.match(r,{ignoreSearch:true}).then(h=>h||(r.mode==='navigate'&&!/\/kindle\.html$/.test(new URL(r.url).pathname)?caches.match('index.html'):0)||
     fetch(r).then(x=>{if(x.ok){const y=x.clone();caches.open(VERSION).then(c=>c.put(r,y)).catch(()=>{})}return x})));
 });

@@ -310,7 +310,7 @@ function makeAI() {
     const L = opt.L || LV[Math.min(20, Math.max(1, level | 0 || 1)) - 1]; // opt.L: parameter row override (calibration harness)
     const maxD = opt.depth || L[0], maxN = opt.nodes || L[1] * (opt.nodeScale || 1), maxT = opt.time || L[2] * (opt.timeScale || 1);
     const qm = L[3], noise = L[4], T = L[5], blun = L[6], pm = L[7];
-    alloc(Math.max(14, Math.min(20, Math.ceil(Math.log2(Math.min(maxN, maxT * 1500, Math.pow(4, maxD + 3)))))));
+    alloc(Math.min(opt.ttBits || 20, Math.max(14, Math.min(20, Math.ceil(Math.log2(Math.min(maxN, maxT * 1500, Math.pow(4, maxD + 3))))))));  // opt.ttBits: TT size cap (Kindle build)
     age = (age + 1) & 63; hist.fill(0); kil.fill(0);
     nodes = 0; stop = false; free = true; nMax = maxN; qMax = qm;
     const t0 = Date.now(); tEnd = t0 + maxT;
