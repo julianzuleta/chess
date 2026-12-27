@@ -1,0 +1,27 @@
+# Netlify / Cloudflare Pages. The service worker answers every repeat visit from Cache Storage, so these only matter
+# for the very first visit and for the update check. Files that are not fingerprinted must always be revalidated
+# (otherwise a browser without service workers could keep stale JS for a year); icons never change in place.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/engine.js
+  Cache-Control: no-cache
+/ai.js
+  Cache-Control: no-cache
+/app.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+/icon.svg
+  Cache-Control: public, max-age=31536000, immutable
+/icon-192.png
+  Cache-Control: public, max-age=31536000, immutable
+/icon-512.png
+  Cache-Control: public, max-age=31536000, immutable
+/icon-maskable.png
+  Cache-Control: public, max-age=31536000, immutable
+/apple-touch-icon.png
+  Cache-Control: public, max-age=31536000, immutable
