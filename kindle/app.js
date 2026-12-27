@@ -7,6 +7,12 @@
   var TIERS = ['Beginner', 'Novice', 'Intermediate', 'Advanced', 'Expert'];
   var VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 }, NAME = { w: 'White', b: 'Black' };
   var BORDER = 2, PAD = 4, GAP = 6, THINK_DELAY = 80, MIN_BOT = 450;
+  // Game-screen sizes (px). Kept small on purpose so the board gets the room: the board takes whatever height is left over.
+  var VGAP = 4,     // vertical gap between stacked rows
+      SHP = 32, SHL = 30,   // player strips (portrait / landscape)
+      STH = 44,     // status line (also holds the Live / Retry button)
+      CTH = 48,     // New game / Flip / Undo / Resign
+      NVH = 44;     // review row: previous / next + move labels
 
   /* ---------- state ---------- */
   var G = null, ses = null, F = false, sel = -1, tg = {}, over = null, res = '', msg = '', cfg, rc = 0, rt = 0;
@@ -165,48 +171,48 @@
   function geometry() {
     var g = { land: W > H * 1.1 }, bw, y, sh, fixed, qw, cw;
     if (!g.land) {
-      sh = 36;
-      fixed = 2 * PAD + 2 * sh + 56 + 64 + 56 + 5 * GAP + 2 * BORDER;
+      sh = SHP;
+      fixed = 2 * PAD + 2 * sh + STH + CTH + NVH + 5 * VGAP + 2 * BORDER;
       Q = Math.min(Math.floor((H - fixed) / 8), Math.floor((W - 2 * PAD - 2 * BORDER) / 8));
       Q = Math.max(Q, 24); bw = 8 * Q + 2 * BORDER;
       g.bx = Math.floor((W - bw) / 2); g.bw = bw; g.sh = sh;
       y = PAD;
-      g.pt = [g.bx, y, bw, sh]; y += sh + GAP;
-      g.by = y; y += bw + GAP;
-      g.pb = [g.bx, y, bw, sh]; y += sh + GAP;
+      g.pt = [g.bx, y, bw, sh]; y += sh + VGAP;
+      g.by = y; y += bw + VGAP;
+      g.pb = [g.bx, y, bw, sh]; y += sh + VGAP;
       cw = W - 2 * PAD;
-      g.st = [PAD, y, cw, 56]; y += 56 + GAP;
+      g.st = [PAD, y, cw, STH]; y += STH + VGAP;
       qw = Math.floor((cw - 3 * GAP) / 4);
-      g.ctl = []; for (var i = 0; i < 4; i++) g.ctl.push([PAD + i * (qw + GAP), y, qw, 64]);
-      y += 64 + GAP;
-      g.nav = [[PAD, y, 64, 56], [W - PAD - 64, y, 64, 56]];
+      g.ctl = []; for (var i = 0; i < 4; i++) g.ctl.push([PAD + i * (qw + GAP), y, qw, CTH]);
+      y += CTH + VGAP;
+      g.nav = [[PAD, y, 64, NVH], [W - PAD - 64, y, 64, NVH]];
       g.cols = 5; g.rows = 1;
       var sw = Math.floor((cw - 128 - 2 * GAP - (g.cols - 1) * 2) / g.cols);
-      g.slots = []; for (i = 0; i < g.cols; i++) g.slots.push([PAD + 64 + GAP + i * (sw + 2), y, sw, 56]);
-      g.content = y + 56 + PAD;
+      g.slots = []; for (i = 0; i < g.cols; i++) g.slots.push([PAD + 64 + GAP + i * (sw + 2), y, sw, NVH]);
+      g.content = y + NVH + PAD;
     } else {
-      sh = 34;
-      fixed = 2 * PAD + 2 * sh + 2 * GAP + 2 * BORDER;
+      sh = SHL;
+      fixed = 2 * PAD + 2 * sh + 2 * VGAP + 2 * BORDER;
       Q = Math.min(Math.floor((H - fixed) / 8), Math.floor((W - 2 * PAD - GAP * 2 - 2 * BORDER - 230) / 8));
       Q = Math.max(Q, 24); bw = 8 * Q + 2 * BORDER;
       g.bx = PAD; g.bw = bw; g.sh = sh;
       y = PAD;
-      g.pt = [g.bx, y, bw, sh]; y += sh + GAP;
-      g.by = y; y += bw + GAP;
+      g.pt = [g.bx, y, bw, sh]; y += sh + VGAP;
+      g.by = y; y += bw + VGAP;
       g.pb = [g.bx, y, bw, sh];
       var px = g.bx + bw + 12, pw = W - px - PAD, y2 = PAD, hw = Math.floor((pw - GAP) / 2);
-      g.st = [px, y2, pw, 56]; y2 += 56 + GAP;
-      g.ctl = [[px, y2, hw, 64], [px + hw + GAP, y2, pw - hw - GAP, 64], [px, y2 + 64 + GAP, hw, 64],
-        [px + hw + GAP, y2 + 64 + GAP, pw - hw - GAP, 64]];
-      y2 += 2 * 64 + 2 * GAP;
-      g.nav = [[px, y2, hw, 56], [px + hw + GAP, y2, pw - hw - GAP, 56]]; y2 += 56 + GAP;
-      g.cols = 2; g.rows = Math.max(1, Math.min(MAXSLOTS / 2, Math.floor((H - y2 - PAD + GAP) / (56 + GAP))));
+      g.st = [px, y2, pw, STH]; y2 += STH + VGAP;
+      g.ctl = [[px, y2, hw, CTH], [px + hw + GAP, y2, pw - hw - GAP, CTH], [px, y2 + CTH + VGAP, hw, CTH],
+        [px + hw + GAP, y2 + CTH + VGAP, pw - hw - GAP, CTH]];
+      y2 += 2 * CTH + 2 * VGAP;
+      g.nav = [[px, y2, hw, NVH], [px + hw + GAP, y2, pw - hw - GAP, NVH]]; y2 += NVH + VGAP;
+      g.cols = 2; g.rows = Math.max(1, Math.min(MAXSLOTS / 2, Math.floor((H - y2 - PAD + VGAP) / (NVH + VGAP))));
       g.slots = [];
       for (var r = 0; r < g.rows; r++) {
-        g.slots.push([px, y2 + r * (56 + GAP), hw, 56]);
-        g.slots.push([px + hw + GAP, y2 + r * (56 + GAP), pw - hw - GAP, 56]);
+        g.slots.push([px, y2 + r * (NVH + VGAP), hw, NVH]);
+        g.slots.push([px + hw + GAP, y2 + r * (NVH + VGAP), pw - hw - GAP, NVH]);
       }
-      g.content = Math.max(y + sh + PAD, y2 + g.rows * (56 + GAP));
+      g.content = Math.max(y + sh + PAD, y2 + g.rows * (NVH + VGAP));
     }
     g.content = Math.min(g.content, H);
     return g;
@@ -218,10 +224,11 @@
     L = geometry();
     box(root, 0, 0, W, L.content);
     box(pt, L.pt[0], L.pt[1], L.pt[2], L.pt[3]); box(pb, L.pb[0], L.pb[1], L.pb[2], L.pb[3]);
+    pt.style.lineHeight = pb.style.lineHeight = L.sh + 'px';
     box(bd, L.bx, L.by, L.bw, L.bw);
     placeSquares();
     r = L.st; box(st, r[0], r[1], r[2], r[3]);
-    box(stb, r[2] - 100, 0, 100, 56);
+    box(stb, r[2] - 100, 0, 100, STH);
     var cb = [bNew, bFlip, bUndo, bRes];
     for (i = 0; i < 4; i++) box(cb[i], L.ctl[i][0], L.ctl[i][1], L.ctl[i][2], L.ctl[i][3]);
     box(bPrev, L.nav[0][0], L.nav[0][1], L.nav[0][2], L.nav[0][3]);
@@ -355,7 +362,7 @@
     else text = (ses.mode === 'bot' ? 'Your move' : NAME[G.turn] + ' to move') + (G.inCheck() ? ' \u2014 check!' : '');
     setText(stt, text);
     stb._a = act; show(stb, !!act); if (bl) setText(stb, bl);
-    box(stt.parentNode, 0, 0, L.st[2] - (act ? 108 : 0), 56);
+    box(stt.parentNode, 0, 0, L.st[2] - (act ? 108 : 0), STH);
     // controls
     setBtn(bNew, null, false, false);
     setBtn(bFlip, null, false, false);

@@ -35,7 +35,8 @@ and `box-sizing`. No HTML5 sectioning elements (`main/section/nav…`): use `div
 
 **E-ink design rules** — no animation of any kind; no page scrolling (everything fits one screen, no scrollbars);
 update only the DOM that changed (a move touches only the from/to squares, highlights and text), because every
-repaint costs a visible flash; big touch targets (≥ 56 px, ≥ 64 px for primary buttons); text ≥ 18 px; pure
+repaint costs a visible flash; touch targets: in-game buttons ≥ 44 px (kept slim so the board gets the room — the board
+takes every pixel of height left over, capped by the screen width), new-game panel ≥ 56 px (primary ≥ 64 px), promotion picker ≥ 56 px; text ≥ 18 px; pure
 black/white UI with solid greys that are multiples of 17 (`#000 #111 … #aaa … #fff`, avoids dithering); highlight
 with **borders/shapes**, not translucent colour; board: light squares `#fff`, dark squares `#aaa`, 2 px black board border.
 Interaction is **tap-to-select then tap-to-move only** (no drag, no hover, no key shortcuts needed).

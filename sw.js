@@ -1,6 +1,6 @@
 // Service worker: precache the whole app, then serve everything cache-first (works offline, zero network on reloads).
 // Bump automatically by `node stamp.js` (content hash) - never edit the VERSION line by hand.
-const VERSION='chess-0d99f42393';
+const VERSION='chess-4ed06cfc77';
 const CORE=['./','index.html','engine.js','app.js'];                 // install fails if any of these fail
 const MORE=['ai.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','icon-maskable.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>{
