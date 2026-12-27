@@ -75,4 +75,4 @@ Assumptions / known limits (nothing about the browser could be verified from her
 * A quick second tap might be treated as a double-tap zoom by some WebKit builds; if so, wait for the selection dots before tapping the target.
 * Level 17-20 will play noticeably weaker than on a desktop because of the 3 s cap, and the page is frozen while the computer thinks.
 * `localStorage` may be unavailable or cleared by the browser: the game then simply is not resumed.
-* Coordinates (a-h, 1-8) are drawn at 12-16 px (everything else is >= 18 px); the glyphs used are Latin-1/General Punctuation only (the arrows on the review buttons are drawn with CSS borders).
+* Coordinates (a-h, 1-8) are drawn at 12-16 px (everything else is >= 16 px; the in-game buttons are a compact 38-42 px tall so the board gets the room); the glyphs used are Latin-1/General Punctuation only (the arrows on the review buttons are drawn with CSS borders).

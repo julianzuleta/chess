@@ -8,11 +8,12 @@
   var VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 }, NAME = { w: 'White', b: 'Black' };
   var BORDER = 2, PAD = 4, GAP = 6, THINK_DELAY = 80, MIN_BOT = 450;
   // Game-screen sizes (px). Kept small on purpose so the board gets the room: the board takes whatever height is left over.
-  var VGAP = 4,     // vertical gap between stacked rows
-      SHP = 32, SHL = 30,   // player strips (portrait / landscape)
-      STH = 44,     // status line (also holds the Live / Retry button)
-      CTH = 48,     // New game / Flip / Undo / Resign
-      NVH = 44;     // review row: previous / next + move labels
+  var VGAP = 3,     // vertical gap between stacked rows
+      PADY = 2,     // top / bottom page margin (the side margin stays PAD)
+      SHP = 28, SHL = 26,   // player strips (portrait / landscape)
+      STH = 38,     // status line (also holds the Live / Retry button)
+      CTH = 42,     // New game / Flip / Undo / Resign
+      NVH = 40;     // review row: previous / next + move labels
 
   /* ---------- state ---------- */
   var G = null, ses = null, F = false, sel = -1, tg = {}, over = null, res = '', msg = '', cfg, rc = 0, rt = 0;
@@ -109,14 +110,14 @@
     onTap(bd, onBoard);
     st = el('div', 'st', root, 'k-st');
     stt = el('div', 'vcc', el('div', 'vc', st));
-    stb = mkBtn('Live', st, 'k-sb');
+    stb = mkBtn('Live', st, 'k-sb', 'g');
     onTap(stb, function () { if (stb._a === 'live') view(1e9); else if (stb._a === 'retry') { msg = ''; bot(); renderInfo(); } });
-    bNew = mkBtn('New game', root, 'k-new'); onTap(bNew, function () { openPanel(); });
-    bFlip = mkBtn('Flip', root, 'k-flip'); onTap(bFlip, function () { flip(); });
-    bUndo = mkBtn('Undo', root, 'k-undo'); onTap(bUndo, undo);
-    bRes = mkBtn('Resign', root, 'k-resign'); onTap(bRes, function () { if (over) rematch(); else resign(); });
-    bPrev = mkBtn('', root, 'k-prev'); arrow(bPrev, 'tl'); onTap(bPrev, function () { step(-1); });
-    bNext = mkBtn('', root, 'k-next'); arrow(bNext, 'tr'); onTap(bNext, function () { step(1); });
+    bNew = mkBtn('New game', root, 'k-new', 'g'); onTap(bNew, function () { openPanel(); });
+    bFlip = mkBtn('Flip', root, 'k-flip', 'g'); onTap(bFlip, function () { flip(); });
+    bUndo = mkBtn('Undo', root, 'k-undo', 'g'); onTap(bUndo, undo);
+    bRes = mkBtn('Resign', root, 'k-resign', 'g'); onTap(bRes, function () { if (over) rematch(); else resign(); });
+    bPrev = mkBtn('', root, 'k-prev', 'g'); arrow(bPrev, 'tl'); onTap(bPrev, function () { step(-1); });
+    bNext = mkBtn('', root, 'k-next', 'g'); arrow(bNext, 'tr'); onTap(bNext, function () { step(1); });
     bPrev.setAttribute('aria-label', 'Previous move'); bNext.setAttribute('aria-label', 'Next move');
     for (i = 0; i < MAXSLOTS; i++) {
       c = el('div', 'lb em', root, 'k-lb' + i); c.setAttribute('data-p', '0'); c._p = 0; slots[i] = c;
@@ -172,11 +173,11 @@
     var g = { land: W > H * 1.1 }, bw, y, sh, fixed, qw, cw;
     if (!g.land) {
       sh = SHP;
-      fixed = 2 * PAD + 2 * sh + STH + CTH + NVH + 5 * VGAP + 2 * BORDER;
+      fixed = 2 * PADY + 2 * sh + STH + CTH + NVH + 5 * VGAP + 2 * BORDER;
       Q = Math.min(Math.floor((H - fixed) / 8), Math.floor((W - 2 * PAD - 2 * BORDER) / 8));
       Q = Math.max(Q, 24); bw = 8 * Q + 2 * BORDER;
       g.bx = Math.floor((W - bw) / 2); g.bw = bw; g.sh = sh;
-      y = PAD;
+      y = PADY;
       g.pt = [g.bx, y, bw, sh]; y += sh + VGAP;
       g.by = y; y += bw + VGAP;
       g.pb = [g.bx, y, bw, sh]; y += sh + VGAP;
@@ -189,30 +190,30 @@
       g.cols = 5; g.rows = 1;
       var sw = Math.floor((cw - 128 - 2 * GAP - (g.cols - 1) * 2) / g.cols);
       g.slots = []; for (i = 0; i < g.cols; i++) g.slots.push([PAD + 64 + GAP + i * (sw + 2), y, sw, NVH]);
-      g.content = y + NVH + PAD;
+      g.content = y + NVH + PADY;
     } else {
       sh = SHL;
-      fixed = 2 * PAD + 2 * sh + 2 * VGAP + 2 * BORDER;
+      fixed = 2 * PADY + 2 * sh + 2 * VGAP + 2 * BORDER;
       Q = Math.min(Math.floor((H - fixed) / 8), Math.floor((W - 2 * PAD - GAP * 2 - 2 * BORDER - 230) / 8));
       Q = Math.max(Q, 24); bw = 8 * Q + 2 * BORDER;
       g.bx = PAD; g.bw = bw; g.sh = sh;
-      y = PAD;
+      y = PADY;
       g.pt = [g.bx, y, bw, sh]; y += sh + VGAP;
       g.by = y; y += bw + VGAP;
       g.pb = [g.bx, y, bw, sh];
-      var px = g.bx + bw + 12, pw = W - px - PAD, y2 = PAD, hw = Math.floor((pw - GAP) / 2);
+      var px = g.bx + bw + 12, pw = W - px - PAD, y2 = PADY, hw = Math.floor((pw - GAP) / 2);
       g.st = [px, y2, pw, STH]; y2 += STH + VGAP;
       g.ctl = [[px, y2, hw, CTH], [px + hw + GAP, y2, pw - hw - GAP, CTH], [px, y2 + CTH + VGAP, hw, CTH],
         [px + hw + GAP, y2 + CTH + VGAP, pw - hw - GAP, CTH]];
       y2 += 2 * CTH + 2 * VGAP;
       g.nav = [[px, y2, hw, NVH], [px + hw + GAP, y2, pw - hw - GAP, NVH]]; y2 += NVH + VGAP;
-      g.cols = 2; g.rows = Math.max(1, Math.min(MAXSLOTS / 2, Math.floor((H - y2 - PAD + VGAP) / (NVH + VGAP))));
+      g.cols = 2; g.rows = Math.max(1, Math.min(MAXSLOTS / 2, Math.floor((H - y2 - PADY + VGAP) / (NVH + VGAP))));
       g.slots = [];
       for (var r = 0; r < g.rows; r++) {
         g.slots.push([px, y2 + r * (NVH + VGAP), hw, NVH]);
         g.slots.push([px + hw + GAP, y2 + r * (NVH + VGAP), pw - hw - GAP, NVH]);
       }
-      g.content = Math.max(y + sh + PAD, y2 + g.rows * (NVH + VGAP));
+      g.content = Math.max(y + sh + PADY, y2 + g.rows * (NVH + VGAP));
     }
     g.content = Math.min(g.content, H);
     return g;
