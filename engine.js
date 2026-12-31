@@ -37,6 +37,7 @@
  *            const end = g.gen(buf, o, false);
  *            for (let i = o; i < end; i++) { const m = buf[i]; if (!g.make(m)) continue; ...search...; g.unmake(); }
  *            // no move made legal => g.inCheck() ? mated : stalemate
+ *        make(m, 0): the optional 2nd argument 0 promises the side to move is NOT in check (faster legality test; same result).
  *        g.unmake(): undoes the last successful make()/makeNull() exactly (board, stm, castle, ep, hm, fullmove, ksq,
  *        hash restored from the typed-array undo stack: moves, captured piece, rights, ep, clock, hLo, hHi).
  *        g.makeNull(): passes the turn (clears ep, hm+1, hash updated); undo with g.unmake() (alias g.unmakeNull()).
@@ -49,9 +50,9 @@
  *        score 0). The game history before the root counts, because the whole line lives on the same undo stack.
  *        Fifty-move: g.hm >= 100 (draw unless the position is checkmate). 3-fold in status() = repCount() >= 2.
  * HASH   Zobrist, two int32 (g.hLo, g.hHi), fixed seed (identical in every run/realm). Covers pieces, side to move,
- *        castling-rights mask, and the en-passant FILE only when a pawn of the side to move stands next to the ep
- *        square (pseudo-legal capture possible) — so FEN '-' vs an uncapturable ep square hash equal (FIDE-style
- *        repetition). Updated incrementally in make()/makeNull(), restored from the stack on unmake().
+ *        castling-rights mask, and the en-passant FILE only when the side to move has a LEGAL en-passant capture
+ *        (a pawn beside the pushed pawn that is not pinned) — so FEN '-' vs an uncapturable ep square hash equal
+ *        (FIDE-style repetition). Updated incrementally in make()/makeNull(), restored from the stack on unmake().
  *        g.hashFull() -> [lo, hi] recomputed from scratch (tests/debug only, allocates).
  * NOTES  The same Game instance holds the played line (high-level play/undo) and the search line; keep make/unmake
  *        balanced and never call play()/undo() mid-search. The undo stack grows automatically. Public Move helpers
@@ -76,6 +77,11 @@
   const NOFF = Int8Array.of(-33, -31, -18, -14, 14, 18, 31, 33);
   const KOFF = Int8Array.of(-17, -16, -15, -1, 1, 15, 16, 17);
   const SDIR = Int8Array.of(-16, -1, 1, 16, -17, -15, 15, 17); // 0..3 rook, 4..7 bishop
+  const LB = new Int8Array(256); // lowest set bit of a byte
+  for (let i = 1; i < 256; i++) LB[i] = i & 1 ? 0 : LB[i >> 1] + 1;
+  const tg = (oc, c, s) => { oc[c << 1 | s >> 6] ^= 1 << (s >> 1 & 24 | s & 7); }; // toggle square s in colour c's occupancy words (rows 0-3 / 4-7)
+  const DS = new Int8Array(239); // DS[119 + a - b] = unit step of the rank / file / diagonal joining squares a and b (0 = none)
+  for (let i = 0; i < 8; i++) for (let k = 1; k < 8; k++) DS[119 + SDIR[i] * k] = SDIR[i];
   // castling-rights mask AND-ed whenever a piece moves from / to a square
   const CR = new Uint8Array(128).fill(15);
   CR[0x74] = 12; CR[0x77] = 14; CR[0x70] = 13; CR[0x04] = 3; CR[0x07] = 11; CR[0x00] = 7;
@@ -136,21 +142,30 @@
     return false;
   }
 
-  // can the side `stm` (to move) capture a pawn en passant onto `ep` (pseudo-legally)?
-  function epCap(b, ep, stm) {
-    const r = ep + (stm ? -16 : 16), pc = 1 | stm << 3;
-    return (!((r - 1) & 0x88) && b[r - 1] === pc) || (!((r + 1) & 0x88) && b[r + 1] === pc);
+  // can the side `stm` (to move, king on `ks`) capture a pawn en passant onto `ep` LEGALLY? (FIDE: a pinned capturer does not
+  // make the position different, so it must not enter the hash); the capture is played on the board and taken back
+  function epCap(b, ep, stm, ks) {
+    const r = ep + (stm ? -16 : 16), pc = 1 | stm << 3, pp = b[r];
+    for (let k = -1; k <= 1; k += 2) {
+      const f = r + k;
+      if ((f & 0x88) || b[f] !== pc) continue;
+      b[f] = 0; b[r] = 0; b[ep] = pc;
+      const ok = !attacked(b, ks, stm ^ 1);
+      b[ep] = 0; b[r] = pp; b[f] = pc;
+      if (ok) return true;
+    }
+    return false;
   }
 
   function hashOf(b, stm, castle, ep) {
-    let lo = CL[castle], hi = CH[castle];
+    let lo = CL[castle], hi = CH[castle], ks = 0;
     for (let s = 0; s < 120; s++) {
       if (s & 0x88) { s += 7; continue; }
       const p = b[s];
-      if (p) { lo ^= ZL[p << 7 | s]; hi ^= ZH[p << 7 | s]; }
+      if (p) { lo ^= ZL[p << 7 | s]; hi ^= ZH[p << 7 | s]; if (p === (6 | stm << 3)) ks = s; }
     }
     if (stm) { lo ^= SL; hi ^= SH; }
-    if (ep >= 0 && epCap(b, ep, stm)) { lo ^= EL[ep & 7]; hi ^= EH[ep & 7]; }
+    if (ep >= 0 && epCap(b, ep, stm, ks)) { lo ^= EL[ep & 7]; hi ^= EH[ep & 7]; }
     return [lo, hi];
   }
 
@@ -163,6 +178,7 @@
       this.uEp = new Int8Array(512); this.uHm = new Int32Array(512);
       this.uHl = new Int32Array(512); this.uHh = new Int32Array(512);
       this.ksq = new Int32Array(2);
+      this.oc = new Int32Array(4); // occupancy bits per colour (see tg): gen() walks the set bits instead of scanning 64 squares
       this.b = new Int8Array(128);
       this.stm = 0; this.castle = 0; this.ep = -1; this.hm = 0; this.fullmove = 1; this.ply = 0;
       this.hLo = 0; this.hHi = 0;
@@ -233,6 +249,8 @@
       if (f.length > 5) { if (!/^\d{1,5}$/.test(f[5]) || +f[5] < 1) bad('fullmove number'); fm = +f[5]; }
       if (attacked(b, ksq[stm ^ 1], stm)) bad('side not to move is in check');
       this.b = b; this.ksq[0] = ksq[0]; this.ksq[1] = ksq[1];
+      this.oc.fill(0);
+      for (let s = 0; s < 120; s++) { if (s & 0x88) { s += 7; continue; } if (b[s]) tg(this.oc, b[s] >> 3, s); }
       this.stm = stm; this.castle = castle; this.ep = ep; this.hm = hm; this.fullmove = fm; this.ply = 0;
       const h = hashOf(b, stm, castle, ep);
       this.hLo = h[0]; this.hHi = h[1];
@@ -260,12 +278,9 @@
 
     // ---------------- low-level: generation ----------------
     gen(buf, o, caps) {
-      const b = this.b, us = this.stm, cm = us << 3, ep = this.ep, fwd = us ? 16 : -16;
-      for (let s = 0; s < 120; s++) {
-        if (s & 0x88) { s += 7; continue; }
-        const p = b[s];
-        if (p === 0 || (p & 8) !== cm) continue;
-        const t = p & 7;
+      const b = this.b, us = this.stm, cm = us << 3, ep = this.ep, fwd = us ? 16 : -16, oc = this.oc;
+      for (let r = 0; r < 8; r++) for (let w = oc[(us << 1) + (r >> 2)] >>> ((r & 3) << 3) & 255; w !== 0; w &= w - 1) {
+        const s = r << 4 | LB[w], p = b[s], t = p & 7;
         if (t === 1) {
           const pro = (s >> 4) === (us ? 6 : 1);
           let d = s + fwd;
@@ -334,26 +349,40 @@
       this.cap = c;
     }
 
-    make(m) {
+    make(m, nck) {
       const b = this.b, us = this.stm, them = us ^ 1, n = this.ply;
       if (n === this.cap) this._grow();
       const from = m & 127, to = (m >> 7) & 127, pr = (m >> 14) & 7, p = b[from];
+      const safe = nck === 0 && (p & 7) !== 6 && !(m & F_EP); // not in check: such a move is legal unless it uncovers a slider (tested before moving)
+      if (safe) {
+        const ks = this.ksq[us], s = DS[119 + from - ks];
+        if (s !== 0 && DS[119 + to - ks] !== s) {
+          let x = ks + s;
+          while (x !== from && b[x] === 0) x += s;
+          if (x === from) {
+            for (x += s; !(x & 0x88) && b[x] === 0; x += s);
+            if (!(x & 0x88) && (b[x] === (5 | them << 3) || b[x] === ((s * s === 1 || s * s === 256 ? 4 : 3) | them << 3))) return false;
+          }
+        }
+      }
       let cap = b[to], capSq = to;
       if (m & F_EP) { capSq = to + (us ? -16 : 16); cap = b[capSq]; }
       const ep0 = this.ep, cr0 = this.castle;
       this.uM[n] = m; this.uC[n] = cap; this.uCr[n] = cr0; this.uEp[n] = ep0; this.uHm[n] = this.hm;
       let lo = this.hLo, hi = this.hHi;
       this.uHl[n] = lo; this.uHh[n] = hi;
-      if (ep0 >= 0 && epCap(b, ep0, us)) { lo ^= EL[ep0 & 7]; hi ^= EH[ep0 & 7]; }
+      if (ep0 >= 0 && epCap(b, ep0, us, this.ksq[us])) { lo ^= EL[ep0 & 7]; hi ^= EH[ep0 & 7]; }
       let k = p << 7 | from;
       lo ^= ZL[k]; hi ^= ZH[k];
       b[from] = 0;
-      if (cap) { k = cap << 7 | capSq; lo ^= ZL[k]; hi ^= ZH[k]; b[capSq] = 0; }
+      const oc = this.oc;
+      tg(oc, us, from); tg(oc, us, to);
+      if (cap) { k = cap << 7 | capSq; lo ^= ZL[k]; hi ^= ZH[k]; b[capSq] = 0; tg(oc, them, capSq); }
       const np = pr ? pr | us << 3 : p;
       b[to] = np; k = np << 7 | to; lo ^= ZL[k]; hi ^= ZH[k];
       if (m & F_CASTLE) {
         const rf = to > from ? to + 1 : to - 2, rt = (from + to) >> 1, rk = 4 | us << 3;
-        b[rf] = 0; b[rt] = rk;
+        b[rf] = 0; b[rt] = rk; tg(oc, us, rf); tg(oc, us, rt);
         k = rk << 7 | rf; lo ^= ZL[k]; hi ^= ZH[k];
         k = rk << 7 | rt; lo ^= ZL[k]; hi ^= ZH[k];
       }
@@ -363,7 +392,7 @@
       let ep = -1;
       if (m & F_DP) {
         ep = (from + to) >> 1;
-        if (epCap(b, ep, them)) { lo ^= EL[ep & 7]; hi ^= EH[ep & 7]; }
+        if (epCap(b, ep, them, this.ksq[them])) { lo ^= EL[ep & 7]; hi ^= EH[ep & 7]; }
       }
       this.ep = ep;
       this.hm = ((p & 7) === 1 || cap) ? 0 : this.hm + 1;
@@ -371,7 +400,7 @@
       if (us) this.fullmove++;
       this.hLo = lo ^ SL; this.hHi = hi ^ SH;
       this.ply = n + 1;
-      if (attacked(b, this.ksq[us], them)) { this.unmake(); return false; }
+      if (!safe && attacked(b, this.ksq[us], them)) { this.unmake(); return false; }
       return true;
     }
 
@@ -385,8 +414,11 @@
       const from = m & 127, to = (m >> 7) & 127, cap = this.uC[n];
       const p = (m >> 14) & 7 ? 1 | us << 3 : b[to];
       b[from] = p;
-      if (m & F_EP) { b[to] = 0; b[to + (us ? -16 : 16)] = cap; } else b[to] = cap;
-      if (m & F_CASTLE) { const rf = to > from ? to + 1 : to - 2, rt = (from + to) >> 1; b[rf] = b[rt]; b[rt] = 0; }
+      const oc = this.oc, cs = m & F_EP ? to + (us ? -16 : 16) : to;
+      tg(oc, us, from); tg(oc, us, to);
+      if (m & F_EP) { b[to] = 0; b[cs] = cap; } else b[to] = cap;
+      if (cap) tg(oc, us ^ 1, cs);
+      if (m & F_CASTLE) { const rf = to > from ? to + 1 : to - 2, rt = (from + to) >> 1; b[rf] = b[rt]; b[rt] = 0; tg(oc, us, rf); tg(oc, us, rt); }
       if ((p & 7) === 6) this.ksq[us] = from;
     }
 
@@ -397,7 +429,7 @@
       this.uM[n] = 0; this.uC[n] = 0; this.uCr[n] = this.castle; this.uEp[n] = ep0; this.uHm[n] = this.hm;
       this.uHl[n] = this.hLo; this.uHh[n] = this.hHi;
       let lo = this.hLo ^ SL, hi = this.hHi ^ SH;
-      if (ep0 >= 0 && epCap(b, ep0, us)) { lo ^= EL[ep0 & 7]; hi ^= EH[ep0 & 7]; }
+      if (ep0 >= 0 && epCap(b, ep0, us, this.ksq[us])) { lo ^= EL[ep0 & 7]; hi ^= EH[ep0 & 7]; }
       this.hLo = lo; this.hHi = hi;
       this.ep = -1; this.hm++; this.stm = us ^ 1;
       if (us) this.fullmove++;
@@ -565,6 +597,6 @@
   return {
     START_FEN, Game, sqName, sqIndex, moveFrom, moveTo, movePromo, moveToUci,
     // low-level constants / tables for the search (see header)
-    P, N, B, R, Q, K, F_EP, F_CASTLE, F_DP, F_CAP, MAX_MOVES, S88, S64, name88
+    P, N, B, R, Q, K, F_EP, F_CASTLE, F_DP, F_CAP, MAX_MOVES, S88, S64, name88, ZL, ZH, DS
   };
 });
